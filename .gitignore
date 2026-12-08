@@ -1,0 +1,5 @@
+# Never commit rclone credentials or secrets
+rclone.conf
+*.conf
+.env
+.env.*
