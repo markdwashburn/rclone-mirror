@@ -93,12 +93,28 @@ rclone lsf -R --files-only gdrive-ro: --fast-list --filter-from "$F" | grep -iE 
 ```bash
 F=~/.config/rclone/gdrive-mirror-filter.txt
 mkdir ~/GoogleDrive
-rclone sync gdrive-ro: ~/GoogleDrive --fast-list --filter-from "$F" --delete-excluded --dry-run -v
-rclone sync gdrive-ro: ~/GoogleDrive --fast-list --filter-from "$F" --delete-excluded --progress
+rclone sync gdrive-ro: ~/GoogleDrive --fast-list --filter-from "$F" --delete-excluded --modify-window 1s --dry-run -v
+rclone sync gdrive-ro: ~/GoogleDrive --fast-list --filter-from "$F" --delete-excluded --modify-window 1s --progress
 ```
-`--delete-excluded` also removes any newly excluded files already in the mirror. It only
-affects `~/GoogleDrive`, never Drive. The first sync can take hours. If it stops, run the
-same command again.
+- `--delete-excluded` also removes any newly excluded files already in the mirror. It
+  only affects `~/GoogleDrive`, never Drive.
+- `--modify-window 1s` treats modification times less than a second apart as equal.
+  Without it, every Google Doc, Sheet and Slides file is downloaded again on every run:
+  Drive keeps times to the millisecond, but the exported copies are saved with whole
+  seconds, so rclone always sees a difference.
+
+The first sync can take hours. If it stops, run the same command again. When it has
+finished, the same command with `--dry-run` should report nothing to copy or delete.
+
+### Duplicate file names
+Drive allows two files with the same name in one folder; a local folder doesn't. rclone
+copies one of them and logs the rest as `Duplicate object found in source - ignoring`.
+Which one it copies isn't defined, so the local copy may be the older version. To see them:
+```bash
+journalctl --user -u gdrive-mirror --since today -o cat | grep 'Duplicate object found'
+```
+Fix them in the browser by deleting or renaming one of each pair. The read-only remote
+can't, and `rclone dedupe` needs write access.
 
 ## 7. Sync every 15 minutes
 Enable this only **after the first sync has finished**, so two syncs never run at once.
@@ -111,7 +127,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/rclone sync gdrive-ro: %h/GoogleDrive --fast-list --filter-from %h/.config/rclone/gdrive-mirror-filter.txt --delete-excluded
+ExecStart=/usr/bin/rclone sync gdrive-ro: %h/GoogleDrive --fast-list --filter-from %h/.config/rclone/gdrive-mirror-filter.txt --delete-excluded --modify-window 1s
 ```
 
 `~/.config/systemd/user/gdrive-mirror.timer`:
@@ -128,11 +144,17 @@ WantedBy=timers.target
 ```
 
 ```bash
+systemd-analyze --user verify ~/.config/systemd/user/gdrive-mirror.{service,timer}  # silent = OK
 systemctl --user daemon-reload
 systemctl --user enable --now gdrive-mirror.timer
-systemctl --user list-timers
-journalctl --user -u gdrive-mirror
+systemctl --user list-timers gdrive-mirror.timer
+journalctl --user -u gdrive-mirror --since '-10min' --no-pager | tail -4
 ```
+If the computer has been up for more than 2 minutes, enabling the timer starts a sync
+straight away, so there's no need to run `systemctl --user start` yourself. While that sync
+runs, `list-timers` shows `NEXT` as `-`. When it ends, the journal shows
+`Finished gdrive-mirror.service` and `NEXT` shows a time 15 minutes later.
+
 A user timer runs only while you're logged in. With an encrypted home folder, that's
 also the only time `~/GoogleDrive` is available.
 
@@ -149,6 +171,8 @@ In `~/.claude/settings.json`, merged into the existing settings:
 - Change a local file, sync, and check the change is gone.
 - Excluded files are absent: for each folder in the filter file, `ls` it under `~/GoogleDrive`
   and get "No such file or directory".
+- Nothing left to do: a `--dry-run` of the step 6 sync, run after a timer sync, reports no
+  files to copy or delete.
 
 ## If a secret leaks
 If the client secret or token from `rclone.conf` ends up anywhere it shouldn't:
