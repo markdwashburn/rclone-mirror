@@ -10,6 +10,8 @@ OAuth client behind it is used only by me, for my own account.
 - Every 15 minutes, a systemd user timer runs a one-way `rclone sync` from Drive to a local
   folder. Google Docs, Sheets and Slides are exported as Markdown, Excel and PDF files.
 - All editing happens in the browser. Local changes are overwritten at the next sync.
+- A private filter file, kept outside this repository, leaves chosen folders out of the
+  local copy entirely.
 
 ## Setup
 See [docs/setup.md](docs/setup.md). Credentials are never stored in this repository.
