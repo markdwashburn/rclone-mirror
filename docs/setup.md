@@ -167,6 +167,9 @@ In `~/.claude/settings.json`, merged into the existing settings:
 ## Checks
 - `rclone touch gdrive-ro:write-test.txt` must fail with `insufficientPermissions`:
   the remote is read-only.
+- To see whether the timer is still syncing, look for a change you made on Drive, or run
+  `systemctl --user list-timers gdrive-mirror.timer`. File dates in the mirror are Drive's
+  modification times, not sync times: an old date only means the file hasn't changed on Drive.
 - Edit a Doc in the browser, run `systemctl --user start gdrive-mirror`, and check the local copy changed.
 - Change a local file, sync, and check the change is gone.
 - Excluded files are absent: for each folder in the filter file, `ls` it under `~/GoogleDrive`
